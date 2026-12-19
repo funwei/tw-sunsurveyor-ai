@@ -19,7 +19,7 @@ export default {
    input[k]=Math.round(n*10)/10;
   }
   try{
-   const key=new Request(origin+"/tw-sunsurveyor/brief-v3?"+new URLSearchParams(input));
+   const key=new Request(origin+"/tw-sunsurveyor/brief-v4?"+new URLSearchParams(input));
    const cached=await caches.default.match(key);
    if(cached) return reply(200,await cached.json());
    const {success}=await env.LIMIT.limit({key:req.headers.get("CF-Connecting-IP")||"unknown"});
@@ -39,7 +39,7 @@ export default {
    let choice;
    try{choice=typeof result?.response==="object"?result.response:JSON.parse(result?.response?.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""))}catch{return reply(502)}
    if(!Object.hasOwn(themes,choice?.theme)||!Object.hasOwn(factors,choice?.factor))return reply(502);
-   const facts=input.sun>-18?"天文暮光尚未達完全黑夜":input.galaxy<=0?"銀心在地平線下":input.moon>0?"月亮在地平線上":"銀心在地平線上、月亮在地平線下";
+   const facts=input.sun>=0?"白天，無法觀測銀河":input.sun>-18?"晨昏暮光，天空尚未完全黑暗":input.galaxy<=0?"銀心在地平線下":input.moon>0?"月亮在地平線上":"銀心在地平線上、月亮在地平線下";
    const body={version:2,text:`AI 建議｜${themes[choice.theme]}。\n優先留意｜${factors[choice.factor]}。\n天文條件｜${facts}。\n請出發前確認即時雲圖、現場能見度及安全。`};
    await caches.default.put(key,Response.json(body,{headers:{"Cache-Control":"public,max-age=1800"}})).catch(()=>{});
    return reply(200,body);

@@ -19,18 +19,28 @@ export default {
    input[k]=Math.round(n*10)/10;
   }
   try{
-   const key=new Request(origin+"/tw-sunsurveyor/brief-v1?"+new URLSearchParams(input));
+   const key=new Request(origin+"/tw-sunsurveyor/brief-v2?"+new URLSearchParams(input));
    const cached=await caches.default.match(key);
    if(cached) return reply(200,await cached.json());
    const {success}=await env.LIMIT.limit({key:req.headers.get("CF-Connecting-IP")||"unknown"});
    if(!success) return reply(429);
+   const themes={wait:"暫緩出發，先看最新雲況"};
+   if(input.sun>=-6)themes.landscape="一般風景，可留意雲層變化";
+   if(Math.abs(input.sun)<=8)themes.twilight="晨昏光景，需確認地平線雲層";
+   if(input.sun<=-18 && input.galaxy>0 && input.moon<=0)themes.galaxy="可評估銀河拍攝，仍需確認雲況及光害";
+   if(input.sun<=-18)themes.night="可評估夜景拍攝";
+   if(input.altitude!==null && input.altitude>=600 && input.low>=45)themes.sea="可觀察雲海條件，需確認雲底與逆溫";
+   const factors={cloud:`低雲 ${input.low}%、中雲 ${input.mid}%、高雲 ${input.high}%`,rain:`降雨機率 ${input.rain}%`,wind:`風速 ${input.wind} km/h`,moisture:`露點差 ${input.spread}°C`};
+   if(input.moon>0)factors.moon=`月面照明 ${input.illumination}%，月亮仰角 ${input.moon}°`;
    const result=await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast",{
-    messages:[{role:"system",content:"你是台灣風景攝影顧問。只用所給單一時段預報，以繁體中文簡短說明適合拍什麼、主要限制與出發前要確認的事。最多三句，不用 Markdown。hour 為台灣整點，low/mid/high 是低中高雲百分比，rain 降雨機率%，wind 風速 km/h，sun/moon/galaxy 是太陽、月亮、銀心仰角，illumination 月面照明%，spread 露點差°C，altitude 海拔公尺或未知。月亮在地平線下不計月光。太陽高於負18度不推暗夜銀河，銀心低於地平線不可見。不可推論其他時段、即時現場或光害，不可自創數字、出景機率或地名。"},
-    {role:"user",content:JSON.stringify(input)}],max_tokens:300,temperature:0.15
+    messages:[{role:"system",content:"You are a Taiwan landscape photography advisor. Select the most appropriate theme and the most important limiting factor using only the provided allowed keys and weather values. Prefer wait when conditions are unfavorable. Output only JSON: {\"theme\":\"allowed theme key\",\"factor\":\"allowed factor key\"}. No other content."},
+    {role:"user",content:JSON.stringify({input,themes,factors})}],max_tokens:120,temperature:0.1
    });
-   const text=result?.response?.trim();
-   if(!text || !/[一-鿿]/.test(text)) return reply(502);
-   const body={text:text.slice(0,480)};
+   let choice;
+   try{choice=JSON.parse(result?.response?.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""))}catch{return reply(502)}
+   if(!Object.hasOwn(themes,choice?.theme)||!Object.hasOwn(factors,choice?.factor))return reply(502);
+   const facts=input.sun>-18?"天文暮光尚未達完全黑夜":input.galaxy<=0?"銀心在地平線下":input.moon>0?"月亮在地平線上":"銀心在地平線上、月亮在地平線下";
+   const body={version:2,text:`AI 建議｜${themes[choice.theme]}。\n優先留意｜${factors[choice.factor]}。\n天文條件｜${facts}。\n請出發前確認即時雲圖、現場能見度及安全。`};
    await caches.default.put(key,Response.json(body,{headers:{"Cache-Control":"public,max-age=1800"}})).catch(()=>{});
    return reply(200,body);
   }catch{return reply(503)}

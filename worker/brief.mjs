@@ -19,7 +19,7 @@ export default {
    input[k]=Math.round(n*10)/10;
   }
   try{
-   const key=new Request(origin+"/tw-sunsurveyor/brief-v2?"+new URLSearchParams(input));
+   const key=new Request(origin+"/tw-sunsurveyor/brief-v3?"+new URLSearchParams(input));
    const cached=await caches.default.match(key);
    if(cached) return reply(200,await cached.json());
    const {success}=await env.LIMIT.limit({key:req.headers.get("CF-Connecting-IP")||"unknown"});
@@ -34,10 +34,10 @@ export default {
    if(input.moon>0)factors.moon=`月面照明 ${input.illumination}%，月亮仰角 ${input.moon}°`;
    const result=await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast",{
     messages:[{role:"system",content:"You are a Taiwan landscape photography advisor. Select the most appropriate theme and the most important limiting factor using only the provided allowed keys and weather values. Prefer wait when conditions are unfavorable. Output only JSON: {\"theme\":\"allowed theme key\",\"factor\":\"allowed factor key\"}. No other content."},
-    {role:"user",content:JSON.stringify({input,themes,factors})}],max_tokens:120,temperature:0.1
+    {role:"user",content:JSON.stringify({input,themes,factors})}],max_tokens:120,temperature:0.1,response_format:{type:"json_schema",json_schema:{type:"object",properties:{theme:{type:"string",enum:Object.keys(themes)},factor:{type:"string",enum:Object.keys(factors)}},required:["theme","factor"],additionalProperties:false}}
    });
    let choice;
-   try{choice=JSON.parse(result?.response?.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""))}catch{return reply(502)}
+   try{choice=typeof result?.response==="object"?result.response:JSON.parse(result?.response?.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""))}catch{return reply(502)}
    if(!Object.hasOwn(themes,choice?.theme)||!Object.hasOwn(factors,choice?.factor))return reply(502);
    const facts=input.sun>-18?"天文暮光尚未達完全黑夜":input.galaxy<=0?"銀心在地平線下":input.moon>0?"月亮在地平線上":"銀心在地平線上、月亮在地平線下";
    const body={version:2,text:`AI 建議｜${themes[choice.theme]}。\n優先留意｜${factors[choice.factor]}。\n天文條件｜${facts}。\n請出發前確認即時雲圖、現場能見度及安全。`};

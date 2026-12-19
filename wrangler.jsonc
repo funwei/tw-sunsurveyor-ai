@@ -1,0 +1,19 @@
+{
+  "name": "tw-sunsurveyor-ai",
+  "main": "worker/brief.mjs",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": true,
+  "ai": {
+    "binding": "AI"
+  },
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "64129",
+      "simple": {
+        "limit": 4,
+        "period": 60
+      }
+    }
+  ]
+}
